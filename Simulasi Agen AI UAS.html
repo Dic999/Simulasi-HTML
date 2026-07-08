@@ -1,0 +1,228 @@
+<!DOCTYPE html>
+<html><head><meta charset='utf-8'>
+<title>UAS AI Evacuation Simulator Final</title>
+<style>
+body{margin:0;background:#1f2430;color:#fff;font-family:Arial}
+#top{background:#111827;padding:10px}
+button{padding:8px;margin:4px;cursor:pointer;font-weight:bold}
+#container{display:flex;height:calc(100vh - 60px)}
+#left{width:70%;display:flex;justify-content:center;align-items:center}
+#right{width:30%;background:#0f172a;padding:10px;overflow:auto}
+.panel{background:#1e293b;padding:10px;border-radius:8px;margin-bottom:10px}
+canvas{background:#9be27a;border:3px solid white;cursor:default}
+.btn-action{background:#e11d48;color:white;border:none;border-radius:4px;width:100%;padding:10px;margin-top:10px;display:none}
+.btn-action:hover{background:#be123c}
+</style></head>
+<body>
+<div id="top">
+<button onclick="scenario1()">Scenario 1 Normal</button>
+<button onclick="scenario2()">Scenario 2 Fire & Crowd</button>
+<button onclick="scenario3()">Scenario 3 Building Collapse</button>
+</div>
+<div id="container">
+<div id="left"><canvas id="game" width="720" height="720"></canvas></div>
+<div id="right">
+<div class="panel"><h3>Perception</h3><div id="per">Ready</div></div>
+<div class="panel"><h3>Knowledge Base</h3><div id="kb">Start=(0,0)<br>Goal=(8,8)<br>Grid=9x9</div></div>
+<div class="panel"><h3>CSP Reasoning</h3><div id="csp">-</div></div>
+<div class="panel"><h3>Decision</h3><div id="dec">-</div></div>
+<div class="panel" id="scen3-controls" style="display:none;">
+    <h3>Skenario 3 Controls</h3>
+    <small style="color:#94a3b8; display:block; margin-bottom:8px;">*Klik pada peta/grid untuk menambah/menghapus obstacle runtuhan bangunan.</small>
+    <button id="btn-run-scen3" class="btn-action" onclick="startScenario3Simulation()">Mulai Simulasi Skenario 3</button>
+</div>
+</div></div>
+<script>
+const canvas = document.getElementById('game');
+const ctx=canvas.getContext('2d');
+const cell=80;
+const obs=[[0,2],[0,4],[0,6],[0,8],[1,2],[2,2],[2,5],[4,0],[4,4],[4,6],[4,7],[4,8],[6,1],[6,2],[6,5],[8,0],[8,2],[8,4],[8,6]];
+const fire=["0,2","2,2","4,4","6,5","8,4"];
+const crowd=["0,4","2,5","4,6","6,2","8,6"];
+const p1=[[0,0],[1,0],[2,0],[3,0],[3,1],[4,1],[5,1],[5,2],[5,3],[6,3],[7,3],[7,4],[7,5],[7,6],[7,7],[8,7],[8,8]];
+const p2=[[0,0],[1,0],[2,0],[3,0],[3,1],[4,1],[5,1],[5,2],[5,3],[6,3],[7,3],[7,4],[6,4],[5,4],[5,5],[5,6],[6,6],[7,6],[7,7],[8,7],[8,8]];
+let agent=[0,0],extra=null,timer=null;
+let isScenario3Mode = false;
+
+function draw(){
+ctx.clearRect(0,0,720,720);
+for(let y=0;y<9;y++)for(let x=0;x<9;x++){
+ctx.fillStyle=((x+y)%2==0)?"#93d67a":"#85ca6d";
+ctx.fillRect(x*80,y*80,80,80);
+ctx.strokeStyle="#5b9e4c";
+ctx.strokeRect(x*80,y*80,80,80);
+}
+// DIKEMBALIKAN: Menggunakan logika awal ic="🏠🔥" agar jika kena api/kerumunan simbolnya berubah tepat
+for(const o of obs){let k=o[0]+","+o[1],ic="🏠🔥";if(fire.includes(k))ic="🔥";if(crowd.includes(k))ic="👥";ctx.fillStyle="#444";ctx.fillRect(o[0]*80+10,o[1]*80+10,60,60);ctx.font="28px Arial";ctx.fillStyle="white";ctx.fillText(ic,o[0]*80+15,o[1]*80+50);}
+
+if(extra&&Array.isArray(extra[0])){for(const e of extra){ctx.fillStyle="darkred";ctx.fillRect(e[0]*80+10,e[1]*80+10,60,60);ctx.font="28px Arial";ctx.fillText("💥",e[0]*80+15,e[1]*80+50);}}
+else if(extra){ctx.fillStyle="red";ctx.fillRect(extra[0]*80+10,extra[1]*80+10,60,60);ctx.font="28px Arial";ctx.fillText("🚧",extra[0]*80+15,extra[1]*80+50);}
+
+ctx.fillStyle="#9fd3ff";
+ctx.fillRect(640,640,75,75);
+ctx.fillStyle="black";
+ctx.font="18px Arial";
+ctx.fillText("🏠",666,664);
+ctx.fillText("POSKO",648,690);
+ctx.font="40px Arial";ctx.fillText("🚶",agent[0]*80+15,agent[1]*80+50);
+}
+
+function run(path){
+clearInterval(timer);let i=0;
+timer=setInterval(()=>{if(i>=path.length){clearInterval(timer);document.getElementById('dec').innerHTML='GOAL REACHED';return;}
+agent=path[i];
+document.getElementById('csp').innerHTML='State ('+agent[0]+','+agent[1]+')<br>✓ Dalam Grid<br>✓ Tidak Looping';
+document.getElementById('dec').innerHTML='Move';
+draw();i++;},600);
+}
+
+function scenario1(){
+clearInterval(timer);
+isScenario3Mode = false;
+canvas.style.cursor = "default";
+document.getElementById('scen3-controls').style.display = 'none';
+agent=[0,0];
+extra=null;
+document.getElementById('per').innerHTML='Normal';
+document.getElementById('kb').innerHTML='Start=(0,0)<br>Goal=(8,8)<br>Grid=9x9';
+run(p1);
+}
+
+function scenario2(){
+clearInterval(timer);
+isScenario3Mode = false;
+canvas.style.cursor = "default";
+document.getElementById('scen3-controls').style.display = 'none';
+agent=[0,0];
+extra=[7,5];
+document.getElementById('per').innerHTML='🔥 Fire<br>👥 Crowd<br>Obstacle baru (7,5)';
+document.getElementById('kb').innerHTML='Start=(0,0)<br>Goal=(8,8)<br>Grid=9x9';
+document.getElementById('csp').innerHTML='(7,5) ditolak CSP';
+draw();
+setTimeout(()=>run(p2),1000);
+}
+
+function scenario3(){
+clearInterval(timer);
+isScenario3Mode = true;
+canvas.style.cursor = "pointer";
+agent=[0,0];
+extra=[]; 
+document.getElementById('per').innerHTML='💥 Building Collapse';
+document.getElementById('kb').innerHTML='Silahkan klik grid pada canvas untuk menaruh 💥 runtuhan bangunan.';
+document.getElementById('csp').innerHTML='-';
+document.getElementById('dec').innerHTML='Menunggu input user...';
+document.getElementById('scen3-controls').style.display = 'block';
+document.getElementById('btn-run-scen3').style.display = 'block';
+draw();
+}
+
+// Algoritma A* Pathfinding Dinamis untuk Skenario 3 agar Agen mematuhi rintangan buatan user
+function findDynamicPath() {
+    let start = [0, 0];
+    let goal = [8, 8];
+    
+    // Gabungkan obstacle bawaan map dengan obstacle kustom dari user
+    let allObstacles = new Set();
+    obs.forEach(o => allObstacles.add(`${o[0]},${o[1]}`));
+    extra.forEach(e => allObstacles.add(`${e[0]},${e[1]}`));
+
+    let openSet = [ { pos: start, g: 0, h: Math.abs(goal[0]-start[0]) + Math.abs(goal[1]-start[1]), parent: null } ];
+    let closedSet = new Set();
+
+    while (openSet.length > 0) {
+        // Cari node dengan f score terkecil
+        openSet.sort((a, b) => (a.g + a.h) - (b.g + b.h));
+        let current = openSet.shift();
+        let currentKey = `${current.pos[0]},${current.pos[1]}`;
+
+        if (current.pos[0] === goal[0] && current.pos[1] === goal[1]) {
+            let path = [];
+            let curr = current;
+            while (curr !== null) {
+                path.push(curr.pos);
+                curr = curr.parent;
+            }
+            return path.reverse();
+        }
+
+        closedSet.add(currentKey);
+
+        // Arah gerakan Agen: Atas, Bawah, Kiri, Kanan (4-arah kedekatan)
+        let neighbors = [
+            [current.pos[0]+1, current.pos[1]],
+            [current.pos[0]-1, current.pos[1]],
+            [current.pos[0], current.pos[1]+1],
+            [current.pos[0], current.pos[1]-1]
+        ];
+
+        for (let neighbor of neighbors) {
+            let [nx, ny] = neighbor;
+            if (nx < 0 || nx > 8 || ny < 0 || ny > 8) continue; // Di luar grid
+            
+            let nKey = `${nx},${ny}`;
+            if (allObstacles.has(nKey) || closedSet.has(nKey)) continue; // Menabrak obstacle/sudah dilewati
+
+            let gScore = current.g + 1;
+            let hScore = Math.abs(goal[0] - nx) + Math.abs(goal[1] - ny);
+
+            let existingOpen = openSet.find(o => o.pos[0] === nx && o.pos[1] === ny);
+            if (!existingOpen) {
+                openSet.push({ pos: neighbor, g: gScore, h: hScore, parent: current });
+            } else if (gScore < existingOpen.g) {
+                existingOpen.g = gScore;
+                existingOpen.parent = current;
+            }
+        }
+    }
+    return null; // Jalan tertutup total / tidak ada jalan
+}
+
+function startScenario3Simulation(){
+if(extra.length === 0){
+    alert("Silahkan pilih minimal satu petak obstacle dulu di dalam grid!");
+    return;
+}
+isScenario3Mode = false; 
+canvas.style.cursor = "default";
+document.getElementById('btn-run-scen3').style.display = 'none';
+
+let kbText = 'KB Updated<br>';
+extra.forEach(e => { kbText += `(${e[0]},${e[1]}) `; });
+document.getElementById('kb').innerHTML = kbText;
+document.getElementById('per').innerHTML='💥 Building Collapse (Simulating)';
+
+// Cari jalur secara dinamis berdasarkan rintangan buatan user
+let dynamicPath = findDynamicPath();
+
+if (dynamicPath === null) {
+    document.getElementById('csp').innerHTML = 'CSP Terbuka: Gagal Menemukan Solusi Rute!';
+    document.getElementById('dec').innerHTML = 'NO PATH FOUND / BLOCKED';
+    alert("Agen mendeteksi jalan ditutup total! Tidak ada rute aman menuju POSKO.");
+} else {
+    run(dynamicPath); 
+}
+}
+
+canvas.addEventListener('click', function(event) {
+    if (!isScenario3Mode) return;
+
+    const rect = canvas.getBoundingClientRect();
+    const x = Math.floor((event.clientX - rect.left) / cell);
+    const y = Math.floor((event.clientY - rect.top) / cell);
+
+    if((x===0 && y===0) || (x===8 && y===8)) return;
+
+    const index = extra.findIndex(e => e[0] === x && e[1] === y);
+    
+    if (index === -1) {
+        extra.push([x, y]); 
+    } else {
+        extra.splice(index, 1); 
+    }
+    
+    draw();
+});
+
+draw();
+</script></body></html>
